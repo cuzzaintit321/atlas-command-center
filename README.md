@@ -35,7 +35,7 @@ Visit **http://127.0.0.1:8181**. API docs: **http://127.0.0.1:8181/docs**.
 
 ```bash
 cp .env.example .env
-# Edit .env and set a strong ATLAS_API_KEY for nonlocal access.
+# Edit .env and set a strong ATLAS_API_KEY for Docker and network access. Enter it in the connection form in each new tab. Only direct native loopback clients may omit the key.
 docker compose up -d --build
 ```
 

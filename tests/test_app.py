@@ -4,7 +4,7 @@ from app import main
 
 def test_crud_and_automation(tmp_path, monkeypatch):
  monkeypatch.setattr(main,'DB_PATH',tmp_path/'test.db')
- with TestClient(main.app) as client:
+ with TestClient(main.app, base_url='http://localhost', client=('127.0.0.1', 50000)) as client:
   r=client.get('/api/health');assert r.status_code==200
   overview=client.get('/api/meta/overview').json()
   assert overview['counts']['projects']>=2
@@ -23,3 +23,19 @@ def test_crud_and_automation(tmp_path, monkeypatch):
   assert client.delete(f"/api/tasks/{task['id']}").json()['deleted']
   assert client.patch('/api/tasks/999999',json={'data':{'status':'done'}}).status_code==404
   assert client.post('/api/tasks',json={'data':{'title':'X','evil':'oops'}}).status_code==422
+
+
+def test_live_auth(tmp_path,monkeypatch):
+ monkeypatch.setattr(main,'DB_PATH',tmp_path/'live.db')
+ monkeypatch.setattr(main,'API_KEY','')
+ with TestClient(main.app) as client:
+  assert client.get('/api/tasks').status_code == 403
+  monkeypatch.setattr(main,'API_KEY','example')
+  assert client.get('/api/tasks').status_code == 401
+  with client.websocket_connect('/ws') as ws:
+   ws.send_text('example')
+   ws.send_text('ping')
+   assert ws.receive_text() == 'pong'
+  with client.websocket_connect('/ws') as ws:
+   ws.send_text('wrong')
+   assert ws.receive()['code'] == 1008

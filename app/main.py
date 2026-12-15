@@ -13,6 +13,8 @@ ROOT = Path(__file__).resolve().parent
 DB_PATH = Path(os.getenv('ATLAS_DB', str(ROOT.parent / 'data' / 'atlas.db')))
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 API_KEY = os.getenv('ATLAS_API_KEY', '')
+if API_KEY == 'replace-me-with-a-long-random-secret':
+ raise RuntimeError('Replace the sample ATLAS_API_KEY before starting')
 TABLES = {'projects','tasks','incidents','assets','automations','activity'}
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS projects (id INTEGER PRIMARY KEY, name TEXT NOT NULL, description TEXT DEFAULT '', status TEXT DEFAULT 'active', color TEXT DEFAULT '#6d7dff', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
@@ -126,9 +128,17 @@ async def lifespan(app):
  initialize()
  yield
 app=FastAPI(title='Atlas Command Center',version='1.0.0',lifespan=lifespan)
+def local_client(connection):
+ return (connection.client and connection.client.host in ('127.0.0.1','::1')
+         and connection.url.hostname in ('localhost','127.0.0.1','::1')
+         and connection.headers.get('sec-fetch-site') not in ('cross-site','same-site'))
+
 @app.middleware('http')
 async def auth(request:Request,call_next):
- if API_KEY and request.url.path.startswith('/api/') and request.headers.get('x-api-key')!=API_KEY:
+ if request.url.path.startswith('/api/') and not API_KEY and not local_client(request):
+  from fastapi.responses import JSONResponse
+  return JSONResponse({'detail':'Set ATLAS_API_KEY for network access'},status_code=403)
+ if API_KEY and request.url.path.startswith('/api/') and not secrets.compare_digest(request.headers.get('x-api-key','').encode(),API_KEY.encode()):
   from fastapi.responses import JSONResponse
   return JSONResponse({'detail':'Unauthorized'},status_code=401)
  return await call_next(request)
@@ -213,9 +223,22 @@ def export_data(format:str='json'):
  raise HTTPException(422,'Unsupported format')
 @app.websocket('/ws')
 async def websocket(ws:WebSocket):
- if API_KEY and ws.query_params.get('key')!=API_KEY:
+ origin=ws.headers.get("origin")
+ if origin and origin not in ("http://"+ws.headers.get("host",""), "https://"+ws.headers.get("host","")):
   await ws.close(code=1008);return
- await ws.accept();clients.add(ws)
+ if not API_KEY and not local_client(ws):
+  await ws.close(code=1008);return
+ await ws.accept()
+ if API_KEY:
+  try:
+   supplied=await asyncio.wait_for(ws.receive_text(),timeout=5)
+   if not secrets.compare_digest(supplied.encode(),API_KEY.encode()):
+    await ws.close(code=1008);return
+  except asyncio.TimeoutError:
+   await ws.close(code=1008);return
+  except WebSocketDisconnect:
+   return
+ clients.add(ws)
  try:
   while True:
    data=await ws.receive_text()
