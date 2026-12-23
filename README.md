@@ -6,6 +6,17 @@
 
 A full-stack, responsive, local-first operations dashboard. Built with **FastAPI, SQLite, WebSockets, and vanilla JavaScript**, without a frontend build step.
 
+## Engineering overview
+
+A local-first operations control plane that brings project, infrastructure and incident records together behind REST and WebSocket interfaces. Its zero-build browser frontend and SQLite persistence make the system straightforward to operate without a separate frontend toolchain.
+
+**Source map**
+
+- [`app`](app) — API, persistence and frontend.
+- [`compose.yaml`](compose.yaml) — Container topology.
+- [`docs`](docs) — Architecture and operating notes.
+- [`tests`](tests) — Regression coverage.
+
 ## Features
 
 - Executive command dashboard with live KPIs and operational breakdowns
