@@ -3,14 +3,28 @@ services:
     build: .
     restart: unless-stopped
     init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    pids_limit: 128
+    mem_limit: 512m
     ports:
       - "127.0.0.1:8181:8000"
     volumes:
       - ./data:/srv/atlas/data
     environment:
+      ATLAS_ENV: ${ATLAS_ENV:-production}
       ATLAS_DB: /srv/atlas/data/atlas.db
       ATLAS_API_KEY: ${ATLAS_API_KEY:-}
+      ATLAS_RATE_LIMIT_PER_MIN: ${ATLAS_RATE_LIMIT_PER_MIN:-120}
+      ATLAS_LOG_LEVEL: ${ATLAS_LOG_LEVEL:-INFO}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
